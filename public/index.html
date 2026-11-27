@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>视频云剪辑 Demo</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>视频云剪辑 <span class="tag">本地 Demo · 前端只播放，计算全在后端</span></h1>
+</header>
+<div id="layout">
+  <aside>
+    <section class="card">
+      <h2>上传素材</h2>
+      <label>素材类型
+        <select id="upType">
+          <option value="flat" selected>普通视频</option>
+          <option value="equirect">已拼接全景 (equirect)</option>
+          <option value="dfisheye">双鱼眼全景（需拼接）</option>
+        </select>
+      </label>
+      <label id="fovRow" class="hidden">镜头 FOV（度）<input id="upFov" type="number" value="190" min="100" max="240"></label>
+      <input id="upFile" type="file" accept=".mp4,.mov,.mkv,.webm,.avi,.insv">
+      <button id="upBtn" disabled>上传并处理</button>
+      <div class="bar hidden" id="upBarWrap"><div class="bar-fill" id="upBar"></div></div>
+      <p class="hint" id="upHint"></p>
+    </section>
+    <section class="card">
+      <h2>素材库</h2>
+      <ul id="mediaList"></ul>
+    </section>
+  </aside>
+  <main id="editor" class="hidden">
+    <section class="card">
+      <h2 id="edTitle">编辑</h2>
+      <div class="videos">
+        <div>
+          <h3>素材预览（代理流）</h3>
+          <video id="proxyVideo" controls playsinline></video>
+        </div>
+        <div>
+          <h3>预览 / 成片（后端渲染）</h3>
+          <video id="resultVideo" controls playsinline></video>
+        </div>
+      </div>
+      <div id="thumbsWrap">
+        <div id="thumbs"></div>
+        <div id="trimRegion"></div>
+      </div>
+      <div class="row trim">
+        <label>入点 <span id="inLabel">0.0s</span>
+          <input id="inRange" type="range" min="0" step="0.1" value="0">
+        </label>
+        <button id="setIn" class="mini">⇤ 设为当前时间</button>
+        <label>出点 <span id="outLabel">0.0s</span>
+          <input id="outRange" type="range" min="0" step="0.1" value="0">
+        </label>
+        <button id="setOut" class="mini">设为当前时间 ⇥</button>
+      </div>
+      <div class="row" id="viewControls">
+        <label>水平视角 yaw <span id="yawLabel">0°</span>
+          <input id="yaw" type="range" min="-180" max="180" step="1" value="0">
+        </label>
+        <label>俯仰 pitch <span id="pitchLabel">0°</span>
+          <input id="pitch" type="range" min="-90" max="90" step="1" value="0">
+        </label>
+        <label>视场角 FOV <span id="fovLabel">90°</span>
+          <input id="fov" type="range" min="30" max="150" step="1" value="90">
+        </label>
+      </div>
+      <div class="row">
+        <button id="previewBtn">渲染取景预览</button>
+        <span class="hint" id="previewHint"></span>
+      </div>
+      <div class="bar hidden" id="jobBarWrap"><div class="bar-fill" id="jobBar"></div></div>
+    </section>
+    <section class="card">
+      <h2>导出成片</h2>
+      <div class="row">
+        <label id="modeRow">输出模式
+          <select id="exMode">
+            <option value="flat">平面视频</option>
+            <option value="360">360 全景视频</option>
+          </select>
+        </label>
+        <label id="resRow">分辨率
+          <select id="exRes">
+            <option value="source">原始分辨率</option>
+            <option value="1920x1080" selected>1920×1080 横屏</option>
+            <option value="1280x720">1280×720 横屏</option>
+            <option value="1080x1920">1080×1920 竖屏</option>
+            <option value="1080x1080">1080×1080 方形</option>
+          </select>
+        </label>
+        <button id="exportBtn">导出</button>
+        <a id="downloadLink" class="hidden" download>下载成片</a>
+      </div>
+      <p class="hint" id="exportHint"></p>
+    </section>
+  </main>
+</div>
+<div id="toast" class="hidden"></div>
+<script src="/app.js"></script>
+</body>
+</html>
