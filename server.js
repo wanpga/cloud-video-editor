@@ -12,6 +12,7 @@ const DATA = path.join(ROOT, 'data');
 const FILES = path.join(DATA, 'files');
 const PUBLIC = path.join(ROOT, 'public');
 const STORE = path.join(DATA, 'media.json');
+const BROWSE_ROOT = fs.realpathSync(process.env.MEDIA_ROOT || path.dirname(ROOT));
 fs.mkdirSync(FILES, { recursive: true });
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -29,6 +30,15 @@ const save = () => fs.writeFileSync(STORE, JSON.stringify(media, null, 2));
 const queue = new JobQueue();
 const mediaDir = id => path.join(FILES, id);
 const findMedia = id => media.find(m => m.id === id);
+
+function resolveBrowse(rel) {
+  const abs = path.resolve(BROWSE_ROOT, String(rel || ''));
+  if (abs !== BROWSE_ROOT && !abs.startsWith(BROWSE_ROOT + path.sep)) return null;
+  let real;
+  try { real = fs.realpathSync(abs); } catch { return null; }
+  if (real !== BROWSE_ROOT && !real.startsWith(BROWSE_ROOT + path.sep)) return null;
+  return real;
+}
 
 function json(res, code, obj) {
   const body = JSON.stringify(obj);
@@ -107,6 +117,30 @@ async function ingest(m, onProgress) {
   return { proxyUrl: `/files/${m.id}/proxy.mp4`, thumbsUrl: `/files/${m.id}/thumbs.jpg` };
 }
 
+async function registerMedia(id, rawName, type, fov) {
+  const dir = mediaDir(id);
+  const originalName = 'original' + path.extname(rawName).toLowerCase();
+  const cleanup = () => fs.rmSync(dir, { recursive: true, force: true });
+
+  let info;
+  try { info = await probe(path.join(dir, originalName)); }
+  catch { cleanup(); throw new Error('无法解析视频文件'); }
+  const vs = (info.streams || []).find(s => s.codec_type === 'video');
+  if (!vs) { cleanup(); throw new Error('文件中没有视频流'); }
+
+  const m = {
+    id, name: path.basename(rawName).slice(0, 120), originalName, type, fov,
+    duration: parseFloat(info.format.duration) || 0,
+    width: vs.width, height: vs.height,
+    hasAudio: (info.streams || []).some(s => s.codec_type === 'audio'),
+    status: 'processing', createdAt: Date.now(),
+  };
+  media.push(m); save();
+  const job = queue.create('ingest', { mediaId: id });
+  queue.enqueue(job, prog => ingest(m, prog).catch(e => { m.status = 'error'; m.error = String(e.message).slice(0, 300); save(); throw e; }));
+  return { mediaId: id, jobId: job.id };
+}
+
 async function renderPreview(m, p, onProgress) {
   const dir = mediaDir(m.id);
   const outName = `preview_${crypto.randomUUID().slice(0, 8)}.mp4`;
@@ -158,28 +192,57 @@ const server = http.createServer(async (req, res) => {
       const id = crypto.randomUUID();
       const dir = mediaDir(id);
       fs.mkdirSync(dir, { recursive: true });
-      const originalName = 'original' + ext;
-      const ws = fs.createWriteStream(path.join(dir, originalName));
+      const ws = fs.createWriteStream(path.join(dir, 'original' + ext));
       req.pipe(ws);
       await new Promise((resolve, reject) => { ws.on('finish', resolve); ws.on('error', reject); req.on('error', reject); });
 
-      let info;
-      try { info = await probe(path.join(dir, originalName)); }
-      catch (e) { fs.rmSync(dir, { recursive: true, force: true }); return json(res, 400, { error: '无法解析视频文件' }); }
-      const vs = (info.streams || []).find(s => s.codec_type === 'video');
-      if (!vs) { fs.rmSync(dir, { recursive: true, force: true }); return json(res, 400, { error: '文件中没有视频流' }); }
+      try { return json(res, 200, await registerMedia(id, rawName, type, fov)); }
+      catch (e) { return json(res, 400, { error: e.message }); }
+    }
 
-      const m = {
-        id, name: path.basename(rawName).slice(0, 120), originalName, type, fov,
-        duration: parseFloat(info.format.duration) || 0,
-        width: vs.width, height: vs.height,
-        hasAudio: (info.streams || []).some(s => s.codec_type === 'audio'),
-        status: 'processing', createdAt: Date.now(),
-      };
-      media.push(m); save();
-      const job = queue.create('ingest', { mediaId: id });
-      queue.enqueue(job, prog => ingest(m, prog).catch(e => { m.status = 'error'; m.error = String(e.message).slice(0, 300); save(); throw e; }));
-      return json(res, 200, { mediaId: id, jobId: job.id });
+    if (req.method === 'GET' && p === '/api/server-files') {
+      const rel = u.searchParams.get('path') || '';
+      const abs = resolveBrowse(rel);
+      if (!abs) return json(res, 400, { error: '路径不存在或超出允许范围' });
+      const st = fs.statSync(abs);
+      if (!st.isDirectory()) return json(res, 400, { error: '不是目录' });
+      const relCur = path.relative(BROWSE_ROOT, abs);
+      const dirs = [], files = [];
+      for (const ent of fs.readdirSync(abs, { withFileTypes: true })) {
+        if (ent.name.startsWith('.')) continue;
+        const childRel = path.join(relCur, ent.name);
+        if (ent.isDirectory()) dirs.push({ name: ent.name, path: childRel });
+        else if (ent.isFile() && EXT_OK.has(path.extname(ent.name).toLowerCase())) {
+          const fst = fs.statSync(path.join(abs, ent.name));
+          files.push({ name: ent.name, path: childRel, size: fst.size, mtime: fst.mtimeMs });
+        }
+      }
+      dirs.sort((a, b) => a.name.localeCompare(b.name));
+      files.sort((a, b) => a.name.localeCompare(b.name));
+      return json(res, 200, { path: relCur, parent: relCur === '' ? null : path.dirname(relCur) === '.' ? '' : path.dirname(relCur), dirs, files });
+    }
+
+    if (req.method === 'POST' && p === '/api/import') {
+      const body = await readBody(req);
+      const abs = resolveBrowse(body.path);
+      if (!abs || !fs.statSync(abs).isFile()) return json(res, 400, { error: '文件不存在或超出允许范围' });
+      const rawName = path.basename(abs);
+      const ext = path.extname(rawName).toLowerCase();
+      if (!EXT_OK.has(ext)) return json(res, 400, { error: '不支持的文件扩展名: ' + ext });
+      const type = ['dfisheye', 'equirect', 'flat'].includes(body.type) ? body.type : 'flat';
+      const fov = clamp(body.fov, 100, 240, 190);
+
+      const id = crypto.randomUUID();
+      const dir = mediaDir(id);
+      fs.mkdirSync(dir, { recursive: true });
+      const dest = path.join(dir, 'original' + ext);
+      try { fs.linkSync(abs, dest); }
+      catch (e) {
+        if (e.code !== 'EXDEV') { fs.rmSync(dir, { recursive: true, force: true }); return json(res, 400, { error: '无法读取文件: ' + e.code }); }
+        fs.copyFileSync(abs, dest);
+      }
+      try { return json(res, 200, await registerMedia(id, rawName, type, fov)); }
+      catch (e) { return json(res, 400, { error: e.message }); }
     }
 
     if (req.method === 'GET' && p === '/api/media') return json(res, 200, media);

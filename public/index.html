@@ -14,7 +14,7 @@
 <div id="layout">
   <aside>
     <section class="card">
-      <h2>上传素材</h2>
+      <h2>添加素材</h2>
       <label>素材类型
         <select id="upType">
           <option value="flat" selected>普通视频</option>
@@ -27,6 +27,16 @@
       <button id="upBtn" disabled>上传并处理</button>
       <div class="bar hidden" id="upBarWrap"><div class="bar-fill" id="upBar"></div></div>
       <p class="hint" id="upHint"></p>
+      <hr class="sep">
+      <h3>或选择服务端文件（类型沿用上方选择）</h3>
+      <div class="srvbar">
+        <button id="srvUp" class="mini" disabled>⬆ 上级</button>
+        <span id="srvPath" class="srvpath">/</span>
+      </div>
+      <ul id="srvList"></ul>
+      <button id="importBtn" disabled>导入所选文件</button>
+      <div class="bar hidden" id="importBarWrap"><div class="bar-fill" id="importBar"></div></div>
+      <p class="hint" id="importHint"></p>
     </section>
     <section class="card">
       <h2>素材库</h2>

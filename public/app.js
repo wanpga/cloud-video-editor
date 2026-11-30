@@ -189,6 +189,75 @@ $('upBtn').onclick = () => {
   xhr.send(file);
 };
 
+// ---------- 服务端文件浏览 ----------
+let srvPath = '', srvSelected = null;
+
+const fmtSize = n => n >= 2 ** 30 ? `${(n / 2 ** 30).toFixed(2)} GB` : `${(n / 2 ** 20).toFixed(1)} MB`;
+
+async function browseServer(rel) {
+  let j;
+  try { j = await api(`/api/server-files?path=${encodeURIComponent(rel)}`); }
+  catch (e) { toast(e.message); return; }
+  srvPath = j.path; srvSelected = null;
+  $('importBtn').disabled = true;
+  $('srvPath').textContent = '/' + j.path;
+  $('srvUp').disabled = j.parent === null;
+  $('srvUp').onclick = () => browseServer(j.parent);
+  const ul = $('srvList');
+  ul.innerHTML = '';
+  for (const d of j.dirs) {
+    const li = document.createElement('li');
+    li.className = 'dir';
+    li.textContent = `📁 ${d.name}`;
+    li.onclick = () => browseServer(d.path);
+    ul.appendChild(li);
+  }
+  for (const f of j.files) {
+    const li = document.createElement('li');
+    li.className = 'file';
+    const name = document.createElement('span');
+    name.textContent = `🎬 ${f.name}`;
+    const size = document.createElement('small');
+    size.textContent = fmtSize(f.size);
+    li.append(name, size);
+    li.onclick = () => {
+      srvSelected = f;
+      ul.querySelectorAll('.file').forEach(x => x.classList.remove('selected'));
+      li.classList.add('selected');
+      $('importBtn').disabled = false;
+    };
+    ul.appendChild(li);
+  }
+  if (!j.dirs.length && !j.files.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = '（无子目录或视频文件）';
+    ul.appendChild(li);
+  }
+}
+
+$('importBtn').onclick = async () => {
+  if (!srvSelected) return;
+  $('importBtn').disabled = true;
+  $('importBarWrap').classList.remove('hidden');
+  $('importBar').style.width = '0%';
+  try {
+    const j = await api('/api/import', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: srvSelected.path, type: $('upType').value, fov: $('upFov').value }),
+    });
+    await pollJob(j.jobId, p => {
+      $('importBar').style.width = `${Math.round(p * 100)}%`;
+      $('importHint').textContent = `后端拼接/转码中… ${Math.round(p * 100)}%`;
+    });
+    $('importHint').textContent = '';
+    await refreshList();
+    openMedia(j.mediaId);
+  } catch (e) { toast(e.message); $('importHint').textContent = ''; }
+  $('importBtn').disabled = !srvSelected;
+  $('importBarWrap').classList.add('hidden');
+};
+
 $('inRange').oninput = updateTrim;
 $('outRange').oninput = updateTrim;
 $('setIn').onclick = () => { $('inRange').value = $('proxyVideo').currentTime; updateTrim(); };
@@ -234,3 +303,4 @@ $('exportBtn').onclick = () => {
 };
 
 refreshList();
+browseServer('');

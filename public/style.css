@@ -62,3 +62,16 @@ video { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 8px; }
   background: #b3372f; color: #fff; padding: 10px 18px; border-radius: 8px;
   font-size: 13px; max-width: 80vw; z-index: 10;
 }
+hr.sep { border: 0; border-top: 1px solid #2a2e35; margin: 14px 0; }
+.srvbar { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.srvpath { font-size: 11px; color: #8a919c; word-break: break-all; min-width: 0; }
+#srvList { list-style: none; margin: 0 0 10px; padding: 0; max-height: 220px; overflow-y: auto; }
+#srvList li {
+  padding: 6px 8px; border-radius: 6px; cursor: pointer; margin-bottom: 3px;
+  background: #14161a; border: 1px solid #2a2e35; font-size: 12px; word-break: break-all;
+}
+#srvList li:hover { border-color: #4f8cff; }
+#srvList li.file { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+#srvList li.file small { color: #8a919c; font-size: 11px; flex: none; }
+#srvList li.selected { border-color: #4f8cff; background: rgba(79,140,255,.15); }
+#srvList li.empty { color: #7a828d; cursor: default; border-style: dashed; }
